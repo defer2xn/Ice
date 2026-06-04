@@ -104,7 +104,7 @@ extension MenuBarItemService {
                     logger.warning("Session was cancelled with error \(error.localizedDescription)")
                     self.session = nil
                 }
-                session.setPeerRequirement(.isFromSameTeam())
+                // 自构建为自签名（无 Team ID），去掉同 Team peer 要求，否则连不上 XPC
                 session.setTargetQueue(queue)
                 try session.activate()
                 self.session = session
