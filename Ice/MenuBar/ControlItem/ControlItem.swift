@@ -513,7 +513,7 @@ final class ControlItem {
         let menu = NSMenu(title: "Ice")
 
         let settingsItem = NSMenuItem(
-            title: "Ice Settings…",
+            title: "Ice 设置…",
             action: #selector(AppDelegate.openSettingsWindow),
             keyEquivalent: ","
         )
@@ -523,7 +523,7 @@ final class ControlItem {
         menu.addItem(.separator())
 
         let searchItem = NSMenuItem(
-            title: "Search Menu Bar Items",
+            title: "搜索菜单栏图标",
             action: #selector(showSearchPanel),
             keyEquivalent: ""
         )
@@ -547,8 +547,13 @@ final class ControlItem {
             else {
                 continue
             }
+            let sectionName = switch name {
+            case .visible: "可见"
+            case .hidden: "隐藏"
+            case .alwaysHidden: "始终隐藏"
+            }
             let item = NSMenuItem(
-                title: "\(section.isHidden ? "Show" : "Hide") \(name.displayString) Section",
+                title: "\(section.isHidden ? "展开" : "收起")\(sectionName)区",
                 action: #selector(toggleMenuBarSection),
                 keyEquivalent: ""
             )
@@ -567,7 +572,7 @@ final class ControlItem {
         menu.addItem(.separator())
 
         let checkForUpdatesItem = NSMenuItem(
-            title: "Check for Updates…",
+            title: "检查更新…",
             action: #selector(checkForUpdates),
             keyEquivalent: ""
         )
@@ -577,7 +582,7 @@ final class ControlItem {
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "Quit Ice",
+            title: "退出 Ice",
             action: #selector(NSApp.terminate),
             keyEquivalent: "q"
         )

@@ -286,7 +286,7 @@ final class MenuBarManager: ObservableObject {
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
-            title: "Ice Settings…",
+            title: "Ice 设置…",
             action: #selector(AppDelegate.openSettingsWindow),
             keyEquivalent: ","
         )
