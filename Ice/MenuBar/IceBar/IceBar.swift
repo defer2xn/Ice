@@ -168,23 +168,15 @@ final class IceBarPanel: NSPanel {
         appState.navigationState.isIceBarPresented = true
         currentSection = section
 
-        let cacheTask = Task(timeout: .seconds(1)) {
-            await appState.itemManager.cacheItemsIfNeeded()
-            await appState.imageCache.updateCache()
-        }
-
-        do {
-            try await cacheTask.value
-        } catch {
-            Logger.default.error("Cache update failed when showing IceBarPanel - \(error)")
-        }
-
-        contentView = IceBarHostingView(
+        // 先用加载态 contentView 立即弹出面板，避免点开后 1s 无反馈；
+        // 缓存未就绪时 IceBarContentView 会显示 "Loading menu bar items…"。
+        let loadingView = IceBarHostingView(
             appState: appState,
             colorManager: colorManager,
             screen: screen,
             section: section
         )
+        contentView = loadingView
 
         updateOrigin(for: screen)
 
@@ -197,6 +189,28 @@ final class IceBarPanel: NSPanel {
         colorManager.updateAllProperties(with: frame, screen: screen)
 
         orderFrontRegardless()
+
+        let cacheTask = Task(timeout: .seconds(1)) {
+            await appState.itemManager.cacheItemsIfNeeded()
+            await appState.imageCache.updateCache()
+        }
+
+        do {
+            try await cacheTask.value
+        } catch {
+            Logger.default.error("Cache update failed when showing IceBarPanel - \(error)")
+        }
+
+        // 缓存完成后切换到正式内容（无论成功与否都要切，避免永远卡在 Loading）
+        contentView = IceBarHostingView(
+            appState: appState,
+            colorManager: colorManager,
+            screen: screen,
+            section: section
+        )
+
+        updateOrigin(for: screen)
+        colorManager.updateAllProperties(with: frame, screen: screen)
     }
 
     /// Hides the panel.
@@ -342,7 +356,7 @@ private struct IceBarContentView: View {
 
     @ViewBuilder
     private var content: some View {
-        if !ScreenCapture.cachedCheckPermissions() {
+        if !appState.hasPermission(.screenRecording) {
             HStack {
                 Text("The Ice Bar requires screen recording permissions.")
 
@@ -473,8 +487,9 @@ private struct IceBarItemClickView: NSViewRepresentable {
         let leftClickAction: () -> Void
         let rightClickAction: () -> Void
 
-        private var lastLeftMouseDownDate = Date.now
-        private var lastRightMouseDownDate = Date.now
+        // 初值用 nil，避免面板出现后 0.5s 内首次 mouseUp（没配对 mouseDown）误触发点击
+        private var lastLeftMouseDownDate: Date?
+        private var lastRightMouseDownDate: Date?
 
         private var lastLeftMouseDownLocation = CGPoint.zero
         private var lastRightMouseDownLocation = CGPoint.zero
@@ -510,8 +525,10 @@ private struct IceBarItemClickView: NSViewRepresentable {
 
         override func mouseUp(with event: NSEvent) {
             super.mouseUp(with: event)
+            // 必须有配对的 mouseDown 才认为是有效点击
             guard
-                Date.now.timeIntervalSince(lastLeftMouseDownDate) < 0.5,
+                let date = lastLeftMouseDownDate,
+                Date.now.timeIntervalSince(date) < 0.5,
                 lastLeftMouseDownLocation.distance(to: NSEvent.mouseLocation) < 5
             else {
                 return
@@ -521,8 +538,10 @@ private struct IceBarItemClickView: NSViewRepresentable {
 
         override func rightMouseUp(with event: NSEvent) {
             super.rightMouseUp(with: event)
+            // 必须有配对的 rightMouseDown 才认为是有效点击
             guard
-                Date.now.timeIntervalSince(lastRightMouseDownDate) < 0.5,
+                let date = lastRightMouseDownDate,
+                Date.now.timeIntervalSince(date) < 0.5,
                 lastRightMouseDownLocation.distance(to: NSEvent.mouseLocation) < 5
             else {
                 return

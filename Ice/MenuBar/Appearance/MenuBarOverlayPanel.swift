@@ -144,6 +144,8 @@ final class MenuBarOverlayPanel: NSPanel {
                 .compactMap { $0 == $1 ? nil : $0 }
         )
         .removeDuplicates()
+        // 节流：频繁的前台 App 切换不应反复重启 10s 轮询任务，最新值生效即可。
+        .throttle(for: 0.2, scheduler: DispatchQueue.main, latest: true)
         .sink { [weak self] _ in
             guard let self else {
                 return
@@ -159,7 +161,8 @@ final class MenuBarOverlayPanel: NSPanel {
                         if hasDoneInitialUpdate {
                             try await Task.sleep(for: .seconds(1))
                         } else {
-                            try await Task.sleep(for: .milliseconds(1))
+                            // 初次轮询：从 1ms 改为 50ms，避免前台 App 切换时打满一核（最长 10s 轮询）。
+                            try await Task.sleep(for: .milliseconds(50))
                         }
                         continue
                     }
@@ -193,7 +196,8 @@ final class MenuBarOverlayPanel: NSPanel {
 
         // Continually update the desktop wallpaper. Ideally, we would set up an observer
         // for a wallpaper change notification, but macOS doesn't post one anymore.
-        Timer.publish(every: 5, on: .main, in: .default)
+        // 壁纸基本静态，从 5s 调整为 30s，降低常驻截屏频率。
+        Timer.publish(every: 30, on: .main, in: .default)
             .autoconnect()
             .sink { [weak self] _ in
                 self?.insertUpdateFlag(.desktopWallpaper)
@@ -299,7 +303,10 @@ final class MenuBarOverlayPanel: NSPanel {
             return
         }
         let wallpaper = ScreenCapture.captureWindow(with: wallpaperWindow.windowID, screenBounds: menuBarWindow.bounds)
-        if desktopWallpaper?.dataProvider?.data != wallpaper?.dataProvider?.data {
+        // 优先比较尺寸，尺寸不同直接判为变化，避免大位图全字节比对开销。
+        if desktopWallpaper?.width != wallpaper?.width || desktopWallpaper?.height != wallpaper?.height {
+            desktopWallpaper = wallpaper
+        } else if desktopWallpaper?.dataProvider?.data != wallpaper?.dataProvider?.data {
             desktopWallpaper = wallpaper
         }
     }

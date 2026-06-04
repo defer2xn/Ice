@@ -64,7 +64,8 @@ final class MenuBarAppearanceManager: ObservableObject {
                     return
                 }
                 while let panel = overlayPanels.popFirst() {
-                    panel.orderOut(self)
+                    // 改为 close 彻底释放老 panel，避免其后台轮询任务残留消耗 CPU。
+                    panel.close()
                 }
                 if Set(overlayPanels.map { $0.owningScreen }) != Set(NSScreen.screens) {
                     configureOverlayPanels(with: configuration)

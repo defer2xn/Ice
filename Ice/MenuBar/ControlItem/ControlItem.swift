@@ -218,8 +218,14 @@ final class ControlItem {
             }
             .store(in: &c)
 
+        // 用 map + switchToLatest 替换 flatMap：当 window 切换时，旧 window 的
+        // KVO 订阅会随旧 publisher 一并被取消，避免对已替换的 NSWindow 持续强持有
+        // 造成泄漏（flatMap 会保留所有上游 publisher 的订阅）。
         $window.removeNil()
-            .flatMap { $0.publisher(for: \.frame) }
+            .map { window -> AnyPublisher<CGRect, Never> in
+                window.publisher(for: \.frame).eraseToAnyPublisher()
+            }
+            .switchToLatest()
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] frame in
@@ -227,8 +233,12 @@ final class ControlItem {
             }
             .store(in: &c)
 
+        // 同上：screen 也改为 switchToLatest，避免旧 window 的 screen 订阅泄漏。
         $window.removeNil()
-            .flatMap { $0.publisher(for: \.screen) }
+            .map { window -> AnyPublisher<NSScreen?, Never> in
+                window.publisher(for: \.screen).eraseToAnyPublisher()
+            }
+            .switchToLatest()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] screen in
                 self?.screen = screen

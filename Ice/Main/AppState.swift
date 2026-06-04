@@ -57,6 +57,10 @@ final class AppState: ObservableObject {
 
     /// Async setup actions, run once on first access.
     private lazy var setupTask = Task {
+        // 注意：此处停掉 Permission 的复查 timer，意味着运行期撤销/再授权不会被感知，
+        // 直到下次启动或显式调用 waitForPermission。但实际读取权限的入口（如
+        // ScreenCapture.cachedCheckPermissions、AXHelpers.isProcessTrusted）都是
+        // 实时检查，对功能可用性不影响，因此保留以减少后台开销。
         permissions.stopAllChecks()
 
         settings.performSetup(with: self)

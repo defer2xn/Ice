@@ -24,6 +24,10 @@ final class HIDEventManager: ObservableObject {
     /// History of the manager's enabled states.
     private var enabledStateStack = [Bool]()
 
+    /// 当前挂起的 hover 显示/隐藏延迟任务。
+    /// 新事件来时取消前一个，避免高频 mouseMoved 堆积 Task。
+    private var pendingHoverTask: Task<Void, Never>?
+
     /// A Boolean value that indicates whether the manager is enabled.
     private var isEnabled = false {
         didSet {
@@ -342,14 +346,29 @@ extension HIDEventManager {
             return
         }
 
+        // 廉价早退：鼠标 Y 明显远离菜单栏下沿时直接返回，避免高频 mouseMoved
+        // 落入下方昂贵的 isMouseInsideEmptyMenuBarSpace（其内部要枚举菜单栏
+        // 窗口并逐个 getWindowBounds）。AppKit 坐标原点在左下，菜单栏下沿
+        // 即 visibleFrame.maxY；当 y < visibleFrame.maxY 时鼠标已在可见内容
+        // 区，不可能命中"菜单栏空白处"。仅在隐藏区已经隐藏时早退是安全的——
+        // 若隐藏区当前可见，仍需走下面的 hide 路径判定鼠标已离开并隐藏。
+        if hiddenSection.isHidden,
+           let mouseLocation = MouseHelpers.locationAppKit,
+           mouseLocation.y < screen.visibleFrame.maxY {
+            return
+        }
+
         let delay = appState.settings.advanced.showOnHoverDelay
 
         if hiddenSection.isHidden {
             guard isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen) else {
                 return
             }
-            Task {
-                try await Task.sleep(for: .seconds(delay))
+            // 单任务合并：取消上一次挂起的延迟任务，避免高频 mouseMoved 堆积 Task。
+            pendingHoverTask?.cancel()
+            pendingHoverTask = Task {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
                 // Make sure the mouse is still inside.
                 guard isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen) else {
                     return
@@ -363,8 +382,10 @@ extension HIDEventManager {
             else {
                 return
             }
-            Task {
-                try await Task.sleep(for: .seconds(delay))
+            pendingHoverTask?.cancel()
+            pendingHoverTask = Task {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
                 // Make sure the mouse is still outside.
                 guard
                     !isMouseInsideMenuBar(appState: appState, screen: screen),

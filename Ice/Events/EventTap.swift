@@ -50,6 +50,11 @@ final class EventTap {
         let unretained: EventTap = Unmanaged.fromOpaque(refcon).takeUnretainedValue()
         return withExtendedLifetime(unretained) { tap in
             if type == .tapDisabledByUserInput || type == .tapDisabledByTimeout {
+                // 系统因回调超时或外部输入禁用了 tap；重新启用并记录告警，
+                // 便于发现回调耗时过长导致 tap 被踢出的情况。
+                logger.warning(
+                    #"Event tap "\#(tap.label, privacy: .public)" disabled (\#(type == .tapDisabledByTimeout ? "timeout" : "user input", privacy: .public)), re-enabling"#
+                )
                 tap.enable()
                 return nil
             }

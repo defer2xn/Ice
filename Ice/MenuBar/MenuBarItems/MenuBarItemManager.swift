@@ -35,6 +35,14 @@ final class MenuBarItemManager: ObservableObject {
     /// Cached timeouts for move operations.
     private var moveOperationTimeouts = [MenuBarItemTag: Duration]()
 
+    /// 连续出现 sourcePID == nil 的轮次计数，用于在 AX 未就绪/未授权时
+    /// 退避，避免无限重建缓存导致 CPU 高与 UI 卡"加载"。
+    private var consecutiveMissingSourcePIDCount = 0
+
+    /// 达到此阈值后停止反复清空 windowID 缓存，保留上次缓存，等待
+    /// 真实的窗口变化触发新一轮 cache。
+    private static let missingSourcePIDClearThreshold = 3
+
     /// Storage for internal observers.
     private var cancellables = Set<AnyCancellable>()
 
@@ -291,11 +299,18 @@ extension MenuBarItemManager {
         displayID: CGDirectDisplayID?
     ) async {
         var context = CacheContext(controlItems: controlItems, displayID: displayID)
+        // 本轮是否出现 sourcePID 缺失，用于决定连续计数累加或清零。
+        var hadMissingSourcePIDThisPass = false
 
         for item in items where context.isValidForCaching(item) {
             if item.sourcePID == nil {
                 logger.warning("Missing sourcePID for \(item.logString, privacy: .public)")
-                context.shouldClearCachedItemWindowIDs = true
+                hadMissingSourcePIDThisPass = true
+                // 仅在退避阈值内才请求清空 windowID 缓存，达到阈值后停止
+                // 反复清空，避免 AX 未就绪/未授权时陷入 nil→clear→重建→nil 的死循环。
+                if consecutiveMissingSourcePIDCount < Self.missingSourcePIDClearThreshold {
+                    context.shouldClearCachedItemWindowIDs = true
+                }
             }
 
             if let temp = temporarilyShownItemContexts.first(where: { $0.tag == item.tag }) {
@@ -317,6 +332,13 @@ extension MenuBarItemManager {
 
         for (item, destination) in context.temporarilyShownItems {
             context.cache.insert(item, at: destination)
+        }
+
+        // 维护连续缺失计数：有任何一轮全部 sourcePID 非 nil 则清零。
+        if hadMissingSourcePIDThisPass {
+            consecutiveMissingSourcePIDCount += 1
+        } else {
+            consecutiveMissingSourcePIDCount = 0
         }
 
         if context.shouldClearCachedItemWindowIDs {
@@ -947,6 +969,8 @@ extension MenuBarItemManager {
         let responseTask = Task.detached {
             while true {
                 try Task.checkCancellation()
+                // 加入 5ms 节流，避免无 sleep 的紧密 busy-loop 占用 CPU。
+                try await Task.sleep(for: .milliseconds(5))
                 let origin = try await self.getCurrentBounds(for: item).origin
                 if origin != initialOrigin {
                     return origin
@@ -1404,10 +1428,14 @@ extension MenuBarItemManager {
         }
 
         guard let targetItem = items.first else {
-            logger.warning("Not enough room to show \(item.logString, privacy: .public)")
-            let alert = NSAlert()
-            alert.messageText = "Not enough room to show \"\(item.displayName)\""
-            alert.runModal()
+            // 避免模态阻塞主线程：此处没有可作 sheet 宿主的窗口，
+            // 因此仅记录日志、不再弹 NSAlert.runModal()。
+            logger.warning(
+                """
+                Not enough room to show \(item.logString, privacy: .public) \
+                (skipping modal alert: "Not enough room to show \(item.displayName, privacy: .public)")
+                """
+            )
             return
         }
 

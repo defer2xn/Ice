@@ -31,19 +31,13 @@ enum ScreenCapture {
     /// Returns a Boolean value that indicates whether the app has screen
     /// capture permissions.
     ///
-    /// This function caches its initial result and returns it on subsequent
-    /// calls. Pass `true` to the `reset` parameter to replace the cached
-    /// result with a newly computed value.
+    /// - Note: 之前会缓存首次结果，导致用户授权后 IceBar/图标仍认为没权限直到重启 App。
+    ///   `checkPermissions()` 本身只做一次窗口列表查询，开销可接受，且上层 Permission timer
+    ///   已限制为每秒最多一次，因此这里直接每次实时检查，不再缓存。`reset` 参数保留以维持
+    ///   既有 API 兼容性。
     static func cachedCheckPermissions(reset: Bool = false) -> Bool {
-        enum Context {
-            static var cachedResult: Bool?
-        }
-        if !reset, let result = Context.cachedResult {
-            return result
-        }
-        let result = checkPermissions()
-        Context.cachedResult = result
-        return result
+        _ = reset
+        return checkPermissions()
     }
 
     /// Requests screen capture permissions.

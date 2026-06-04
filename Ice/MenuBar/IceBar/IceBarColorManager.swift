@@ -27,11 +27,8 @@ final class IceBarColorManager: ObservableObject {
             iceBarPanel.publisher(for: \.screen)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] screen in
-                    guard
-                        let self,
-                        let screen,
-                        screen == .main
-                    else {
+                    // 不限定主屏，多屏用户的非主屏 IceBar 也需要刷新颜色
+                    guard let self, let screen else {
                         return
                     }
                     updateWindowImage(for: screen)
@@ -96,11 +93,13 @@ final class IceBarColorManager: ObservableObject {
                 else {
                     return
                 }
+                // IceBar 不可见时跳过全量截屏，避免 5s 定时器后台空耗
+                guard iceBarPanel.isVisible else {
+                    return
+                }
                 updateWindowImage(for: screen)
-                if iceBarPanel.isVisible {
-                    withAnimation {
-                        self.updateColorInfo(with: iceBarPanel.frame, screen: screen)
-                    }
+                withAnimation {
+                    self.updateColorInfo(with: iceBarPanel.frame, screen: screen)
                 }
             }
             .store(in: &c)

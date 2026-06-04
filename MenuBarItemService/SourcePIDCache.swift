@@ -91,7 +91,12 @@ final class SourcePIDCache {
         private func stableBounds(for window: WindowInfo) -> CGRect? {
             var cachedBounds = window.bounds
 
-            for n in 1...5 {
+            // 由于该方法在 state.withLock 内被调用，Thread.sleep 会
+            // 阻塞整个 pid(for:) 的并发访问。原实现最多累计 ~150ms
+            // (10+20+30+40+50)，将其压缩到最多 2 次、单次 ≤20ms，
+            // 显著降低锁内阻塞。完整重构（把 AX 调用挪出锁）需要
+            // 重新设计 State 的锁语义，风险高，故保留原结构。
+            for _ in 1...2 {
                 guard let currentBounds = window.currentBounds() else {
                     // Failure here means the window probably doesn't
                     // exist anymore.
@@ -101,8 +106,7 @@ final class SourcePIDCache {
                     return currentBounds
                 }
                 cachedBounds = currentBounds
-                // Compute the sleep interval from the current attempt.
-                Thread.sleep(forTimeInterval: TimeInterval(n) / 100)
+                Thread.sleep(forTimeInterval: 0.02)
             }
 
             return nil

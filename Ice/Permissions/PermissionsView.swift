@@ -107,11 +107,7 @@ struct PermissionsView: View {
         Button {
             appState.dismissWindow(.permissions)
 
-            guard manager.permissionsState != .missing else {
-                appState.performSetup(hasPermissions: false)
-                return
-            }
-
+            // 按钮已通过 .disabled(...) 屏蔽 .missing 状态，这里直接走正常路径。
             appState.performSetup(hasPermissions: true)
 
             Task {

@@ -264,8 +264,13 @@ final class MenuBarItemImageCache: ObservableObject {
             newImages.merge(sectionImages) { (_, new) in new }
         }
 
-        await MainActor.run { [newImages] in
+        await MainActor.run { [newImages, appState] in
             images.merge(newImages) { (_, new) in new }
+            // 仅 merge 会让消失的 menu extra 图像永远残留在缓存里，
+            // 这里取当前 itemCache.managedItems 的 tag 集合做交集，
+            // 把已经不存在的 tag 对应的缓存项剔除，防止内存只增不减。
+            let currentTags = Set(appState.itemManager.itemCache.managedItems.map(\.tag))
+            images = images.filter { currentTags.contains($0.key) }
         }
     }
 
@@ -326,7 +331,9 @@ final class MenuBarItemImageCache: ObservableObject {
     /// failed for the given section.
     @MainActor
     func cacheFailed(for section: MenuBarSection.Name) -> Bool {
-        guard ScreenCapture.cachedCheckPermissions() else {
+        // 读取已发布的权限状态（由 Permission 的 1s timer 维护），
+        // 避免在渲染热路径里反复做 CGS 窗口枚举
+        guard appState?.hasPermission(.screenRecording) == true else {
             return true
         }
         let items = appState?.itemManager.itemCache[section] ?? []

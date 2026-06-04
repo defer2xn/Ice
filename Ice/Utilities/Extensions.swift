@@ -516,10 +516,13 @@ extension NSScreen {
     }
 
     /// The display identifier of the screen.
+    ///
+    /// 注：拔屏瞬间 AppKit 可能给出临时的 NSScreen，其 deviceDescription 中
+    /// 不存在 `NSScreenNumber` 或类型不匹配，原先的 `as!` 强制转换会崩溃。
+    /// 这里改用 `as?` 失败时返回 `kCGNullDirectDisplay`(0)，调用方按 ID 匹配
+    /// 屏幕时自然匹配不上，效果与"找不到屏幕"一致，避免崩溃。
     var displayID: CGDirectDisplayID {
-        // Value and type are guaranteed here, so force casting is okay.
-        // swiftlint:disable:next force_cast
-        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! CGDirectDisplayID
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? kCGNullDirectDisplay
     }
 
     /// A Boolean value that indicates whether the screen has a notch.
@@ -532,6 +535,15 @@ extension NSScreen {
         guard
             let auxiliaryTopLeftArea,
             let auxiliaryTopRightArea
+        else {
+            return nil
+        }
+        // 多屏/镜像下 auxiliaryTopLeftArea/right 的相对位置可能反转，
+        // 或在没有刘海的屏幕上 safeAreaInsets.top 为 0，
+        // 直接相减会得到负宽度或零高度的非法矩形，这里加守卫返回 nil。
+        guard
+            auxiliaryTopRightArea.minX > auxiliaryTopLeftArea.maxX,
+            safeAreaInsets.top > 0
         else {
             return nil
         }

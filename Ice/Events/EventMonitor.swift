@@ -5,7 +5,11 @@
 
 import Cocoa
 import Combine
+import OSLog
 import os.lock
+
+/// 共享日志，用于在 NSEvent 监听器创建失败时输出告警。
+private let eventMonitorLogger = Logger(category: "EventMonitor")
 
 struct EventMonitor: Sendable {
     private final class LocalMonitorState: @unchecked Sendable {
@@ -34,6 +38,10 @@ struct EventMonitor: Sendable {
                     return event
                 }
                 return handler(event)
+            }
+            // 创建失败时返回 nil，需要记录以便排查（例如权限或非法 mask）。
+            if monitor == nil {
+                eventMonitorLogger.warning("Failed to create local NSEvent monitor for mask \(self.mask.rawValue)")
             }
         }
 
@@ -71,6 +79,10 @@ struct EventMonitor: Sendable {
                     return
                 }
                 handler(event)
+            }
+            // 创建失败时返回 nil，需要记录以便排查（例如权限或非法 mask）。
+            if monitor == nil {
+                eventMonitorLogger.warning("Failed to create global NSEvent monitor for mask \(self.mask.rawValue)")
             }
         }
 
@@ -124,6 +136,8 @@ struct EventMonitor: Sendable {
             }
 
             guard let local else {
+                // 创建失败时返回 nil，记录以便排查。
+                eventMonitorLogger.warning("Failed to create local NSEvent monitor for universal mask \(self.mask.rawValue)")
                 return
             }
 
@@ -135,6 +149,8 @@ struct EventMonitor: Sendable {
             }
 
             guard let global else {
+                // 全局监听创建失败需回滚已创建的本地监听，避免泄漏。
+                eventMonitorLogger.warning("Failed to create global NSEvent monitor for universal mask \(self.mask.rawValue)")
                 NSEvent.removeMonitor(local)
                 return
             }
