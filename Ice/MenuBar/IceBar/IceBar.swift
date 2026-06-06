@@ -326,8 +326,25 @@ private struct IceBarContentView: View {
         }
     }
 
-    private var shadowOpacity: CGFloat {
-        configuration.current.hasShadow ? 0.5 : 0.33
+    /// 该屏菜单栏是否偏亮（决定图标被拍成深色还是浅色）。
+    /// 用它而非壁纸颜色来选卡片明暗，既不透色、各屏又能让图标不糊。
+    private var menuBarIsBright: Bool {
+        colorManager.colorInfo?.isBright ?? true
+    }
+
+    /// 中性卡片底色：亮菜单栏→浅灰卡片（深图标），暗菜单栏→深灰卡片（浅图标）。
+    private var iceBarCardColor: Color {
+        menuBarIsBright ? Color(white: 0.96) : Color(white: 0.16)
+    }
+
+    /// 文字/加载态前景色，跟随卡片明暗。
+    private var iceBarForeground: Color {
+        menuBarIsBright ? .black : .white
+    }
+
+    /// 描边色跟随卡片明暗，保证边缘在浅/深卡片上都清晰。
+    private var iceBarBorderColor: Color {
+        menuBarIsBright ? .black.opacity(0.12) : .white.opacity(0.18)
     }
 
     var body: some View {
@@ -336,19 +353,18 @@ private struct IceBarContentView: View {
                 .frame(height: contentHeight)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
-                .menuBarItemContainer(appState: appState, colorInfo: colorManager.colorInfo)
-                .foregroundStyle(colorManager.colorInfo?.color.brightness ?? 0 > 0.67 ? .black : .white)
+                // 美化：中性纯色卡片，明暗跟随该屏菜单栏亮度（而非壁纸颜色），
+                // 不透壁纸色、各屏一致，同时保证图标极性匹配不糊（修副屏发白问题）
+                .background(iceBarCardColor)
+                .foregroundStyle(iceBarForeground)
                 .clipShape(clipShape)
-                .shadow(color: .black.opacity(shadowOpacity), radius: 2.5)
-
-            if configuration.current.hasBorder {
-                clipShape
-                    .inset(by: configuration.current.borderWidth / 2)
-                    .stroke(lineWidth: configuration.current.borderWidth)
-                    .foregroundStyle(Color(cgColor: configuration.current.borderColor))
-            }
+                .overlay {
+                    clipShape
+                        .strokeBorder(iceBarBorderColor, lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.2), radius: 9, y: 2)
         }
-        .padding(5)
+        .padding(8)
         .frame(maxWidth: screen.frame.width)
         .fixedSize()
         .onFrameChange(update: $frame)
