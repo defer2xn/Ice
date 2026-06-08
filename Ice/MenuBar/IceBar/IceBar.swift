@@ -326,10 +326,32 @@ private struct IceBarContentView: View {
         }
     }
 
-    /// 该屏菜单栏是否偏亮（决定图标被拍成深色还是浅色）。
-    /// 用它而非壁纸颜色来选卡片明暗，既不透色、各屏又能让图标不糊。
+    /// 实际渲染出来的菜单栏图标整体偏亮还是偏暗。
+    /// 直接量缓存里这些图标位图的亮度做多数表决——图标极性会随真实菜单栏外观
+    /// (壁纸/空间/亮暗模式) 翻转，量图标本身最可靠，不受壁纸取色或系统模式误导。
+    private var iconsAreBright: Bool {
+        let brightnesses = items.compactMap { item -> CGFloat? in
+            guard
+                let nsImage = imageCache.images[item.tag]?.nsImage,
+                let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                let average = cgImage.averageColor(alphaThreshold: 0.5)
+            else {
+                return nil
+            }
+            return average.brightness
+        }
+        // 图标未就绪时默认当浅图标（走深卡），命中最常见的深色菜单栏
+        guard !brightnesses.isEmpty else {
+            return true
+        }
+        // 多数表决：过半图标偏亮即认定为浅色图标，少数彩色图标不会带偏判断
+        let brightCount = brightnesses.filter { $0 > 0.5 }.count
+        return brightCount * 2 >= brightnesses.count
+    }
+
+    /// 卡片明暗取图标的相反极性：浅图标→深卡片，深图标→浅卡片，保证恒有对比。
     private var menuBarIsBright: Bool {
-        colorManager.colorInfo?.isBright ?? true
+        !iconsAreBright
     }
 
     /// 中性卡片底色：亮菜单栏→浅灰卡片（深图标），暗菜单栏→深灰卡片（浅图标）。
